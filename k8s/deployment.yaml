@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-dotnet-api
+  namespace: production
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: my-dotnet-api
+  template:
+    metadata:
+      labels:
+        app: my-dotnet-api
+    spec:
+      containers:
+        - name: api
+          image: myregistry/my-dotnet-api:latest
+          ports:
+            - containerPort: 8080
+
+          # Startup probe: runs until the app finishes initialising.
+          # Liveness and readiness are suspended while this is running.
+          # 30 attempts × 5s = up to 150 seconds to start.
+          startupProbe:
+            httpGet:
+              path: /health/startup
+              port: 8080
+            initialDelaySeconds: 0
+            periodSeconds: 5
+            failureThreshold: 30     # 30 × 5s = 150 seconds max startup time
+            successThreshold: 1
+            timeoutSeconds: 3
+
+          # Liveness probe: runs after startup succeeds.
+          # Failure → container restart.
+          # Only check what a restart would actually fix.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8080
+            initialDelaySeconds: 0   # startup probe already handled the delay
+            periodSeconds: 15        # check every 15s — liveness doesn't need to be fast
+            failureThreshold: 3      # 3 consecutive failures required before restart
+            successThreshold: 1      # must be 1 for liveness (Kubernetes enforces this)
+            timeoutSeconds: 5
+
+          # Readiness probe: runs after startup succeeds.
+          # Failure → pod removed from Service, no traffic routed. Container keeps running.
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8080
+            initialDelaySeconds: 0
+            periodSeconds: 10        # check more frequently — re-route traffic quickly
+            failureThreshold: 3      # 3 failures → stop sending traffic
+            successThreshold: 2      # 2 successes before re-adding to load balancer
+            timeoutSeconds: 5
+
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+
+          env:
+            - name: ASPNETCORE_URLS
+              value: "http://+:8080"
+            - name: ConnectionStrings__SqlServer
+              valueFrom:
+                secretKeyRef:
+                  name: my-dotnet-api-secrets
+                  key: sql-connection-string
+            - name: ConnectionStrings__Redis
+              valueFrom:
+                secretKeyRef:
+                  name: my-dotnet-api-secrets
+                  key: redis-connection-string
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-dotnet-api
+  namespace: production
+spec:
+  selector:
+    app: my-dotnet-api
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8080

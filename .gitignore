@@ -1,0 +1,31 @@
+## .NET gitignore
+
+# Build results
+bin/
+obj/
+
+# User-specific files
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# VS Code
+.vscode/
+!.vscode/extensions.json
+
+# Rider
+.idea/
+
+# macOS
+.DS_Store
+
+# Environment / secrets
+appsettings.*.local.json
+*.env
+.env
+
+# NuGet
+*.nupkg
+.nuget/
+packages/
